@@ -1,0 +1,24 @@
+# dependencias y compilación
+node_modules/
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# SECRETOS: nunca se suben. Solo .env.example va al repositorio
+.env
+.env.*
+!.env.example
+
+# sistema, editores y logs
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
+npm-debug.log*
+
+# pruebas y reportes locales
+coverage/
+.vercel/

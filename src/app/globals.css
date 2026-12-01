@@ -1,0 +1,55 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Identidad Crecer Instituto. Los colores viven en tailwind.config.ts;
+   acá solo van los fundamentos globales (fondo, foco, movimiento reducido). */
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100dvh;
+  overflow-x: hidden;
+  color: #1c2e38;
+  background:
+    radial-gradient(880px 460px at 100% -8%, rgba(44, 152, 221, 0.1), transparent 62%),
+    radial-gradient(720px 420px at -8% 0%, rgba(18, 169, 180, 0.09), transparent 62%),
+    #f2f8fa;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@layer base {
+  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
+  :focus-visible { outline: 3px solid rgba(18, 169, 180, 0.55); outline-offset: 2px; border-radius: 6px; }
+  ::selection { background: #12a9b4; color: #fff; }
+  input, select, textarea, button { font: inherit; }
+  table { border-collapse: collapse; }
+}
+
+@layer components {
+  /* Carga: esqueleto con brillo, para que la pantalla responda al instante */
+  .skeleton { position: relative; overflow: hidden; background: #e6edf1; border-radius: 12px; }
+  .skeleton::after {
+    content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.75), transparent);
+    animation: shimmer 1.4s infinite;
+  }
+  /* Respeta la barra del sistema en celulares con notch */
+  .area-segura-inferior { padding-bottom: max(env(safe-area-inset-bottom), 0px); }
+  .scrollbar-fina { scrollbar-width: thin; scrollbar-color: #b6c6cf transparent; }
+  .scrollbar-fina::-webkit-scrollbar { width: 6px; height: 6px; }
+  .scrollbar-fina::-webkit-scrollbar-thumb { background: #b6c6cf; border-radius: 999px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

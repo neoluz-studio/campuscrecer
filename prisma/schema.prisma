@@ -1,0 +1,616 @@
+// ============================================================================
+// CRECER INSTITUTO — CAMPUS VIRTUAL
+// Schema de base de datos (PostgreSQL + Prisma ORM)
+// ============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// -----------------------------------------------------------------------------
+// ENUMS
+// -----------------------------------------------------------------------------
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  PROFESOR
+  ALUMNO
+}
+
+enum EstadoUsuario {
+  ACTIVO
+  PAUSADO
+  BLOQUEADO
+}
+
+enum EstadoCurso {
+  BORRADOR
+  PUBLICADO
+  ARCHIVADO
+}
+
+enum TipoMaterial {
+  TEXTO
+  PDF
+  VIDEO
+  ARCHIVO
+}
+
+enum EstadoCarnet {
+  ACTIVO
+  SUSPENDIDO
+  VENCIDO
+}
+
+enum EstadoPago {
+  COMPLETO
+  PENDIENTE
+  VENCIDO
+  PARCIAL
+}
+
+enum EstadoInscripcion {
+  ACTIVA
+  PAUSADA
+  FINALIZADA
+  CANCELADA
+}
+
+enum EstadoCursada {
+  PROGRAMADA
+  EN_CURSO
+  FINALIZADA
+  CANCELADA
+}
+
+enum ResultadoEtapa {
+  PENDIENTE
+  APROBADO
+  DESAPROBADO
+  AUSENTE
+}
+
+enum DireccionWa {
+  ENTRADA
+  SALIDA
+}
+
+enum EstadoMensajeWa {
+  RECIBIDO
+  ENVIADO
+  ENTREGADO
+  LEIDO
+  FALLIDO
+}
+
+enum CanalNotificacion {
+  EMAIL
+  WHATSAPP // sin proveedor conectado todavía: queda PENDIENTE hasta integrarlo
+  INTERNA
+}
+
+enum EstadoNotificacion {
+  PENDIENTE
+  ENVIADA
+  FALLIDA
+  LEIDA
+}
+
+enum TipoNotificacion {
+  CREDENCIALES
+  RECORDATORIO_CUOTA
+  PAGO_VENCIDO
+  DOCUMENTACION_PENDIENTE
+  INACTIVIDAD
+  CERTIFICADO_EMITIDO
+  AVISO_GENERAL
+  CURSADA_ASIGNADA
+  RECORDATORIO_CURSADA
+  CARNET_HABILITADO
+  CARNET_POR_VENCER
+  CARNET_VENCIDO
+}
+
+enum TipoDocumento {
+  DNI_FRENTE
+  DNI_DORSO
+  FOTO
+  CONSTANCIA_ESTUDIOS
+  OTRO
+}
+
+enum EstadoDocumento {
+  PENDIENTE
+  PRESENTADO
+  APROBADO
+  RECHAZADO
+}
+
+// -----------------------------------------------------------------------------
+// USUARIOS Y AUTENTICACIÓN
+// -----------------------------------------------------------------------------
+
+// Usuario base: toda persona que puede loguearse (admin, profesor o alumno)
+model Usuario {
+  id                String        @id @default(cuid())
+  username          String        @unique
+  email             String        @unique
+  nombre            String
+  apellido          String
+  passwordHash      String
+  role              Role
+  estado            EstadoUsuario @default(ACTIVO)
+  debeCambiarPass   Boolean       @default(true)
+  ultimoLogin       DateTime?
+  intentosFallidos  Int           @default(0)
+  bloqueadoHasta    DateTime?
+  // Toda sesión iniciada ANTES de esta fecha deja de ser válida (cambio o reseteo de contraseña).
+  sesionesValidasDesde DateTime?
+  creadoPorId       String?
+  creadoPor         Usuario?      @relation("CreadoPor", fields: [creadoPorId], references: [id], onDelete: SetNull)
+  usuariosCreados   Usuario[]     @relation("CreadoPor")
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  // Relaciones por rol
+  alumno            Alumno?
+  profesor          Profesor?
+  logs              LogActividad[]
+  sesiones          Sesion[]
+  notificaciones    Notificacion[]
+
+  @@index([role])
+  @@index([estado])
+  @@map("usuarios")
+}
+
+// Sesiones activas (para poder revocar accesos manualmente — auditoría)
+model Sesion {
+  id         String   @id @default(cuid())
+  usuarioId  String
+  usuario    Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  tokenHash  String   @unique
+  ip         String?
+  userAgent  String?
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([usuarioId])
+  @@map("sesiones")
+}
+
+// -----------------------------------------------------------------------------
+// PERFILES ESPECÍFICOS
+// -----------------------------------------------------------------------------
+
+model Alumno {
+  id              String   @id @default(cuid())
+  usuarioId       String   @unique
+  usuario         Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  dni             String   @unique
+  telefono        String?
+  // Número normalizado para WhatsApp (solo dígitos, ej. 5491123456789). Se calcula desde `telefono`.
+  telefonoWa      String?
+  // El alumno aceptó recibir avisos por WhatsApp (requisito de Meta y de la ley de datos personales).
+  whatsappConsentimiento   Boolean   @default(false)
+  whatsappConsentimientoAt DateTime?
+  fechaNacimiento DateTime?
+  direccion       String?
+  fotoUrl         String?
+  localidad       String?
+  provincia       String?
+  fechaIngreso    DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  inscripciones   Inscripcion[]
+  carnets         Carnet[]
+  certificados    Certificado[]
+  pagos           Pago[]
+  progresos       ProgresoClase[]
+  documentos      DocumentoAlumno[]
+  mensajesWa      MensajeWhatsapp[]
+
+  @@index([dni])
+  @@index([localidad])
+  @@index([telefonoWa])
+  @@map("alumnos")
+}
+
+model Profesor {
+  id           String   @id @default(cuid())
+  usuarioId    String   @unique
+  usuario      Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  especialidad String?
+  bio          String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  cursos       Curso[]
+  cursadas     Cursada[]
+
+  @@map("profesores")
+}
+
+// -----------------------------------------------------------------------------
+// CURSOS
+// -----------------------------------------------------------------------------
+
+model Curso {
+  id           String       @id @default(cuid())
+  nombre       String
+  slug         String       @unique
+  descripcion  String
+  imagenUrl    String?
+  duracionHoras Int?
+  estado       EstadoCurso  @default(BORRADOR)
+  precio       Decimal?     @db.Decimal(10, 2)
+  // Meses de vigencia del carnet que se emite al aprobar (configurable por curso).
+  vigenciaCarnetMeses Int   @default(12)
+  profesorId   String?
+  profesor     Profesor?    @relation(fields: [profesorId], references: [id], onDelete: SetNull)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  modulos       ModuloCurso[]
+  inscripciones Inscripcion[]
+  carnets       Carnet[]
+  cursadas      Cursada[]
+
+  @@index([estado])
+  @@map("cursos")
+}
+
+model ModuloCurso {
+  id        String   @id @default(cuid())
+  cursoId   String
+  curso     Curso    @relation(fields: [cursoId], references: [id], onDelete: Cascade)
+  titulo    String
+  orden     Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  clases    Clase[]
+
+  @@index([cursoId])
+  @@map("modulos_curso")
+}
+
+model Clase {
+  id           String   @id @default(cuid())
+  moduloId     String
+  modulo       ModuloCurso @relation(fields: [moduloId], references: [id], onDelete: Cascade)
+  titulo       String
+  descripcion  String?
+  orden        Int
+  videoUrl     String?
+  contenidoTexto String? @db.Text
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  materiales   Material[]
+  progresos    ProgresoClase[]
+
+  @@index([moduloId])
+  @@map("clases")
+}
+
+model Material {
+  id        String       @id @default(cuid())
+  claseId   String
+  clase     Clase        @relation(fields: [claseId], references: [id], onDelete: Cascade)
+  nombre    String
+  tipo      TipoMaterial
+  url       String
+  tamanoKb  Int?
+  createdAt DateTime     @default(now())
+
+  @@index([claseId])
+  @@map("materiales")
+}
+
+// Progreso del alumno por clase (para calcular % de avance del curso)
+model ProgresoClase {
+  id           String   @id @default(cuid())
+  alumnoId     String
+  alumno       Alumno   @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  claseId      String
+  clase        Clase    @relation(fields: [claseId], references: [id], onDelete: Cascade)
+  completado   Boolean  @default(false)
+  fechaInicio  DateTime @default(now())
+  fechaFin     DateTime?
+
+  @@unique([alumnoId, claseId])
+  @@index([alumnoId])
+  @@map("progreso_clases")
+}
+
+// -----------------------------------------------------------------------------
+// INSCRIPCIONES
+// -----------------------------------------------------------------------------
+
+model Inscripcion {
+  id         String            @id @default(cuid())
+  alumnoId   String
+  alumno     Alumno            @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  cursoId    String
+  curso      Curso             @relation(fields: [cursoId], references: [id], onDelete: Cascade)
+  estado     EstadoInscripcion @default(ACTIVA)
+  fecha      DateTime          @default(now())
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  pagos      Pago[]
+
+  // Cursada (edición presencial) a la que pertenece. Un alumno puede volver a
+  // cursar el mismo curso en otra cursada (renovación del carnet).
+  cursadaId         String?
+  cursada           Cursada?       @relation(fields: [cursadaId], references: [id], onDelete: SetNull)
+  resultadoTeoria   ResultadoEtapa @default(PENDIENTE)
+  resultadoPractica ResultadoEtapa @default(PENDIENTE)
+  notaTeoria        Int?
+  notaPractica      Int?
+  aprobadaAt        DateTime?
+  certificado       Certificado?
+  carnet            Carnet?
+
+  @@unique([alumnoId, cursadaId])
+  @@index([alumnoId, cursoId])
+  @@index([cursadaId])
+  @@index([cursoId])
+  @@map("inscripciones")
+}
+
+// -----------------------------------------------------------------------------
+// CARNET DIGITAL
+// -----------------------------------------------------------------------------
+
+model Carnet {
+  id            String       @id @default(cuid())
+  codigo        String       @unique // código único usado en la URL pública de verificación
+  alumnoId      String
+  alumno        Alumno       @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  cursoId       String
+  curso         Curso        @relation(fields: [cursoId], references: [id], onDelete: Cascade)
+  estado        EstadoCarnet @default(ACTIVO)
+  fechaEmision  DateTime     @default(now())
+  fechaVencimiento DateTime?
+  // Cuándo se avisó que venció: permite retomar los avisos si una corrida se corta
+  avisoVencidoAt   DateTime?
+  inscripcionId String?      @unique
+  inscripcion   Inscripcion? @relation(fields: [inscripcionId], references: [id], onDelete: SetNull)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([codigo])
+  @@index([alumnoId])
+  @@index([estado, fechaVencimiento])
+  @@map("carnets")
+}
+
+// -----------------------------------------------------------------------------
+// CERTIFICADOS
+// -----------------------------------------------------------------------------
+
+model Certificado {
+  id           String   @id @default(cuid())
+  codigo       String   @unique
+  alumnoId     String
+  alumno       Alumno   @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  cursoNombre  String   // se guarda snapshot del nombre por si el curso cambia luego
+  fechaEmision DateTime @default(now())
+  urlPdf       String?
+  inscripcionId String?      @unique
+  inscripcion   Inscripcion? @relation(fields: [inscripcionId], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+
+  @@index([codigo])
+  @@index([alumnoId])
+  @@map("certificados")
+}
+
+// -----------------------------------------------------------------------------
+// PAGOS
+// -----------------------------------------------------------------------------
+
+model Pago {
+  id            String     @id @default(cuid())
+  alumnoId      String
+  alumno        Alumno     @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  concepto      String
+  monto         Decimal    @db.Decimal(10, 2)
+  estado        EstadoPago @default(PENDIENTE)
+  fechaVencimiento DateTime?
+  fechaPago     DateTime?
+  metodoPago    String?
+  comprobanteUrl String?
+
+  // Plan de cuotas (todas las cuotas de un plan comparten planId)
+  planId        String?
+  cuota         Int?
+  totalCuotas   Int?
+  inscripcionId String?
+  inscripcion   Inscripcion? @relation(fields: [inscripcionId], references: [id], onDelete: SetNull)
+  recordatorioEnviadoAt DateTime?
+  // Cuándo se avisó que venció: permite retomar los avisos si una corrida se corta
+  avisoVencidoAt        DateTime?
+
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@index([alumnoId])
+  @@index([estado])
+  @@index([estado, fechaVencimiento])
+  @@index([planId])
+  @@map("pagos")
+}
+
+// -----------------------------------------------------------------------------
+// AUDITORÍA
+// -----------------------------------------------------------------------------
+
+model LogActividad {
+  id         String   @id @default(cuid())
+  usuarioId  String?
+  usuario    Usuario? @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+  accion     String
+  entidad    String?
+  entidadId  String?
+  detalle    String?  @db.Text
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([usuarioId])
+  @@index([createdAt])
+  @@map("logs_actividad")
+}
+
+// -----------------------------------------------------------------------------
+// NOTIFICACIONES
+// Todo aviso (manual o automático) deja un registro acá: es el historial que ve
+// administración, la bandeja del alumno y la base sobre la que va a operar el
+// agente. `dedupKey` hace idempotentes las tareas programadas: si la clave ya
+// existe, el aviso no se vuelve a crear.
+// -----------------------------------------------------------------------------
+
+model Notificacion {
+  id            String             @id @default(cuid())
+  usuarioId     String
+  usuario       Usuario            @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  tipo          TipoNotificacion
+  canal         CanalNotificacion  @default(EMAIL)
+  estado        EstadoNotificacion @default(PENDIENTE)
+  asunto        String
+  cuerpo        String             @db.Text
+  dedupKey      String?            @unique
+  metadata      Json?
+  error         String?
+  intentos      Int                @default(0)
+  enviadaAt     DateTime?
+  leidaAt       DateTime?
+  createdAt     DateTime           @default(now())
+
+  @@index([usuarioId, createdAt])
+  @@index([estado])
+  @@index([tipo])
+  @@map("notificaciones")
+}
+
+// -----------------------------------------------------------------------------
+// LEGAJO: documentación del alumno
+// -----------------------------------------------------------------------------
+
+model DocumentoAlumno {
+  id           String          @id @default(cuid())
+  alumnoId     String
+  alumno       Alumno          @relation(fields: [alumnoId], references: [id], onDelete: Cascade)
+  tipo         TipoDocumento
+  estado       EstadoDocumento @default(PENDIENTE)
+  url          String?
+  observacion  String?
+  revisadoPorId String?
+  revisadoAt   DateTime?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@unique([alumnoId, tipo])
+  @@index([estado])
+  @@map("documentos_alumno")
+}
+
+// -----------------------------------------------------------------------------
+// TAREAS PROGRAMADAS: registro de cada ejecución (observabilidad)
+// -----------------------------------------------------------------------------
+
+model EjecucionTarea {
+  id        String    @id @default(cuid())
+  tarea     String
+  ok        Boolean   @default(false)
+  resultado Json?
+  error     String?
+  inicio    DateTime  @default(now())
+  fin       DateTime?
+
+  @@index([tarea, inicio])
+  @@map("ejecuciones_tarea")
+}
+
+// -----------------------------------------------------------------------------
+// SEDES Y CURSADAS
+// Una cursada es una edición presencial de un curso: teoría + un día de práctica,
+// en una sede, con un profesor asignado. Al aprobar ambas etapas se emiten el
+// certificado y el carnet (con vencimiento) de forma automática.
+// -----------------------------------------------------------------------------
+
+model Sede {
+  id        String   @id @default(cuid())
+  nombre    String
+  localidad String
+  provincia String
+  direccion String?
+  activa    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  cursadas  Cursada[]
+
+  @@map("sedes")
+}
+
+model Cursada {
+  id            String        @id @default(cuid())
+  cursoId       String
+  curso         Curso         @relation(fields: [cursoId], references: [id], onDelete: Cascade)
+  sedeId        String
+  sede          Sede          @relation(fields: [sedeId], references: [id])
+  profesorId    String?
+  profesor      Profesor?     @relation(fields: [profesorId], references: [id], onDelete: SetNull)
+  fechaTeoria   DateTime?
+  fechaPractica DateTime?
+  cupo          Int?
+  estado        EstadoCursada @default(PROGRAMADA)
+  notas         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  inscripciones Inscripcion[]
+
+  @@index([profesorId, estado])
+  @@index([fechaPractica])
+  @@index([cursoId])
+  @@map("cursadas")
+}
+
+// -----------------------------------------------------------------------------
+// WHATSAPP (API oficial de Meta, WhatsApp Business Platform / Cloud API)
+// Registro de cada mensaje enviado y recibido. `waId` es el id que asigna Meta
+// (wamid...) y es único: los reintentos del webhook no duplican mensajes.
+// -----------------------------------------------------------------------------
+
+model MensajeWhatsapp {
+  id             String          @id @default(cuid())
+  telefono       String
+  alumnoId       String?
+  alumno         Alumno?         @relation(fields: [alumnoId], references: [id], onDelete: SetNull)
+  direccion      DireccionWa
+  estado         EstadoMensajeWa
+  tipo           String          @default("texto") // texto | plantilla | otro
+  plantilla      String?
+  texto          String          @db.Text
+  waId           String?         @unique
+  error          String?
+  notificacionId String?
+  enviadoPorId   String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([telefono, createdAt])
+  @@index([alumnoId, createdAt])
+  @@map("mensajes_whatsapp")
+}

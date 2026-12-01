@@ -1,0 +1,60 @@
+{
+  "name": "crecer-campus",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "postinstall": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:studio": "prisma studio",
+    "db:reset": "prisma migrate reset",
+    "wa:plantillas": "tsx scripts/whatsapp-plantillas.ts",
+    "wa:rellenar-telefonos": "tsx scripts/rellenar-telefonos-wa.ts",
+    "seguridad": "tsx scripts/auditoria-seguridad.ts",
+    "db:indices": "tsx scripts/crear-indices.ts",
+    "db:seed-carga": "tsx scripts/seed-carga.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@auth/prisma-adapter": "^2.11.3",
+    "@hookform/resolvers": "^5.9.1",
+    "@node-rs/bcrypt": "1.10.7",
+    "@prisma/client": "^5.20.0",
+    "bcryptjs": "^3.0.3",
+    "clsx": "^2.1.1",
+    "date-fns": "^4.4.0",
+    "lucide-react": "^1.48.0",
+    "next": "^15.5.29",
+    "next-auth": "^5.0.0-beta.32",
+    "nodemailer": "^10.6.1",
+    "pdf-lib": "^1.17.1",
+    "prisma": "^5.20.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.89.0",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/node": "^20",
+    "@types/nodemailer": "^8.0.2",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^8",
+    "eslint-config-next": "^15.5.29",
+    "postcss": "^8",
+    "tailwindcss": "^3.4.1",
+    "tsx": "^4.23.15",
+    "typescript": "^5"
+  }
+}
