@@ -10,6 +10,11 @@ export function iniciarPresupuesto(ms = 50_000): void {
   limite = Date.now() + ms;
 }
 
+/** Quita el límite: fuera de las tareas programadas no hay presupuesto que respetar. */
+export function limpiarPresupuesto(): void {
+  limite = Number.POSITIVE_INFINITY;
+}
+
 export function quedaTiempo(): boolean {
   return Date.now() < limite;
 }

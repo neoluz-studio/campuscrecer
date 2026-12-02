@@ -6,6 +6,7 @@ import { EstadoUsuario } from "@prisma/client";
 import { permitirIntentoLogin, registrarFalloLogin } from "@/lib/rate-limit";
 import { ipDeHeaders } from "@/lib/audit";
 import { authConfig } from "@/lib/auth.config";
+import { CuentaBloqueadaError, CuentaPausadaError, DemasiadosIntentosError } from "@/lib/auth-errors";
 
 // Hash descartable para igualar el tiempo de respuesta cuando el usuario no existe.
 let hashFalso: string | null = null;
@@ -31,7 +32,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         // Límite por IP: solo los fallos gastan cupo (ver permitirIntentoLogin)
         const ip = request ? ipDeHeaders(request.headers) : null;
-        if (!(await permitirIntentoLogin(ip))) throw new Error("DEMASIADOS_INTENTOS");
+        if (!(await permitirIntentoLogin(ip))) throw new DemasiadosIntentosError();
 
         const usuario = await prisma.usuario.findUnique({
           where: { username: username.trim().toLowerCase() },
@@ -70,8 +71,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }
 
         // Estados administrativos: solo se informan a quien acreditó la contraseña correcta.
-        if (usuario.estado === EstadoUsuario.BLOQUEADO) throw new Error("CUENTA_BLOQUEADA");
-        if (usuario.estado === EstadoUsuario.PAUSADO) throw new Error("CUENTA_PAUSADA");
+        if (usuario.estado === EstadoUsuario.BLOQUEADO) throw new CuentaBloqueadaError();
+        if (usuario.estado === EstadoUsuario.PAUSADO) throw new CuentaPausadaError();
 
         // Login correcto: resetea contador y actualiza último ingreso
         await prisma.usuario.update({

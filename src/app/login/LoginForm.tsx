@@ -16,10 +16,11 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>;
 
+// Claves = `code` que envía el servidor (ver lib/auth-errors.ts). "credentials" es el código por defecto
+// de Auth.js cuando el usuario o la contraseña no coinciden, o la cuenta está bloqueada temporalmente.
 const MENSAJES_ERROR: Record<string, string> = {
-  CredentialsSignin: "Usuario o contraseña incorrectos. Si superaste los intentos permitidos, esperá 15 minutos.",
+  credentials: "Usuario o contraseña incorrectos. Si superaste los intentos permitidos, esperá 15 minutos.",
   DEMASIADOS_INTENTOS: "Demasiados intentos desde tu conexión. Esperá unos minutos.",
-  CUENTA_BLOQUEADA_TEMPORALMENTE: "Demasiados intentos fallidos. Probá de nuevo en 15 minutos.",
   CUENTA_BLOQUEADA: "Tu cuenta está bloqueada. Contactá a administración.",
   CUENTA_PAUSADA: "Tu acceso está pausado. Contactá a administración.",
   default: "Ocurrió un error al iniciar sesión. Intentá nuevamente.",
@@ -51,7 +52,9 @@ export function LoginForm() {
     setCargando(false);
 
     if (resultado?.error) {
-      setErrorGeneral(MENSAJES_ERROR[resultado.error] ?? MENSAJES_ERROR.default);
+      // `error` es siempre "CredentialsSignin"; el motivo concreto viene en `code`.
+      const codigo = resultado.code ?? "";
+      setErrorGeneral(MENSAJES_ERROR[codigo] ?? MENSAJES_ERROR.default);
       return;
     }
 

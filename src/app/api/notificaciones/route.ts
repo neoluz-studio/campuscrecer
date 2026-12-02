@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { autorizar } from "@/lib/api-auth";
 import { registrarAuditoria, ipDeHeaders } from "@/lib/audit";
 import { notificar } from "@/lib/servicios/notificaciones";
+import { enParalelo } from "@/lib/paralelo";
 
 export async function GET(req: Request) {
   const { error } = await autorizar("VER_NOTIFICACIONES");
@@ -64,7 +65,7 @@ export async function POST(req: Request) {
   }
 
   let enviados = 0;
-  for (const a of alumnos) {
+  await enParalelo(alumnos, async (a) => {
     const r = await notificar({
       usuarioId: a.usuarioId,
       tipo: TipoNotificacion.AVISO_GENERAL,
@@ -73,7 +74,7 @@ export async function POST(req: Request) {
       whatsapp: { plantilla: "crecer_aviso", valores: { nombre: a.usuario.nombre, mensaje: `${d.asunto}. ${d.cuerpo}` } },
     });
     if (r.estado === "creada" && r.enviada) enviados++;
-  }
+  });
 
   await registrarAuditoria({
     usuarioId: session!.user.id,

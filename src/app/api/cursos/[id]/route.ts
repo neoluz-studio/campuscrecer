@@ -52,9 +52,18 @@ export async function PATCH(req: Request, { params: paramsPromise }: { params: P
   const previo = await prisma.curso.findUnique({ where: { id: params.id } });
   if (!previo) return NextResponse.json({ error: "Curso no encontrado" }, { status: 404 });
 
+  if (parsed.data.profesorId) {
+    const existe = await prisma.profesor.findUnique({ where: { id: parsed.data.profesorId }, select: { id: true } });
+    if (!existe) return NextResponse.json({ error: "Profesor no encontrado" }, { status: 404 });
+  }
+
   const curso = await prisma.curso.update({
     where: { id: params.id },
-    data: { ...parsed.data, imagenUrl: parsed.data.imagenUrl || null },
+    data: {
+      ...parsed.data,
+      imagenUrl: parsed.data.imagenUrl || null,
+      ...(parsed.data.profesorId !== undefined ? { profesorId: parsed.data.profesorId || null } : {}),
+    },
   });
 
   // Solo se registran los campos que realmente cambiaron.
@@ -79,8 +88,19 @@ export async function DELETE(req: Request, { params: paramsPromise }: { params: 
   const { error, session } = await autorizar("ELIMINAR_CURSO");
   if (error) return error;
 
-  const previo = await prisma.curso.findUnique({ where: { id: params.id }, select: { nombre: true, estado: true } });
+  const previo = await prisma.curso.findUnique({
+    where: { id: params.id },
+    select: { nombre: true, estado: true, _count: { select: { inscripciones: true, carnets: true } } },
+  });
   if (!previo) return NextResponse.json({ error: "Curso no encontrado" }, { status: 404 });
+
+  // Borrar el curso eliminaría en cascada inscripciones y carnets emitidos (registros legales y QR de verificación).
+  if (previo._count.inscripciones > 0 || previo._count.carnets > 0) {
+    return NextResponse.json(
+      { error: "El curso tiene alumnos o carnets emitidos. Pasalo a ARCHIVADO en lugar de borrarlo." },
+      { status: 409 }
+    );
+  }
 
   await prisma.curso.delete({ where: { id: params.id } });
 

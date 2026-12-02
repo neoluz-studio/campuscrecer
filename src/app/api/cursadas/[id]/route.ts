@@ -26,6 +26,17 @@ export async function PATCH(req: Request, { params: paramsPromise }: { params: P
   const antes = await prisma.cursada.findUnique({ where: { id: params.id } });
   if (!antes) return NextResponse.json({ error: "Cursada no encontrada" }, { status: 404 });
 
+  // Valida con los valores que quedarían (los campos no enviados conservan su valor actual)
+  const teoriaFinal = d.fechaTeoria !== undefined ? (d.fechaTeoria ? new Date(d.fechaTeoria) : null) : antes.fechaTeoria;
+  const practicaFinal = d.fechaPractica !== undefined ? (d.fechaPractica ? new Date(d.fechaPractica) : null) : antes.fechaPractica;
+  if (teoriaFinal && practicaFinal && practicaFinal < teoriaFinal) {
+    return NextResponse.json({ error: "La práctica no puede ser anterior a la teoría" }, { status: 400 });
+  }
+  if (d.profesorId) {
+    const profesor = await prisma.profesor.findUnique({ where: { id: d.profesorId }, select: { id: true } });
+    if (!profesor) return NextResponse.json({ error: "Profesor no encontrado" }, { status: 404 });
+  }
+
   const cursada = await prisma.cursada.update({
     where: { id: params.id },
     data: {

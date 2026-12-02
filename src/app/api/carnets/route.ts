@@ -31,6 +31,13 @@ export async function POST(req: Request) {
   const parsed = schema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
 
+  const [alumno, curso] = await Promise.all([
+    prisma.alumno.findUnique({ where: { id: parsed.data.alumnoId }, select: { id: true } }),
+    prisma.curso.findUnique({ where: { id: parsed.data.cursoId }, select: { id: true } }),
+  ]);
+  if (!alumno) return NextResponse.json({ error: "Alumno no encontrado" }, { status: 404 });
+  if (!curso) return NextResponse.json({ error: "Curso no encontrado" }, { status: 404 });
+
   let codigo = generarCodigoVerificacion("CARN");
   // Colisión extremadamente improbable, pero se verifica igual.
   while (await prisma.carnet.findUnique({ where: { codigo } })) {

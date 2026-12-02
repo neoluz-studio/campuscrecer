@@ -1,0 +1,25 @@
+name: Controles
+on: [push, pull_request]
+
+jobs:
+  controles:
+    runs-on: ubuntu-latest
+    env:
+      AUTH_SECRET: secreto-solo-para-compilar-0123456789
+      NEXTAUTH_URL: http://localhost:3000
+      DATABASE_URL: postgresql://u:p@localhost:5432/x
+      DIRECT_URL: postgresql://u:p@localhost:5432/x
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Tipos (TypeScript)
+        run: npx tsc --noEmit
+      - name: Auditoría de seguridad del código
+        run: npm run seguridad
+      - name: Dependencias con vulnerabilidades críticas
+        # postcss (dentro de Next) afecta solo al compilar con CSS hostil; se corrige al pasar a Next 16
+        run: npm audit --omit=dev --audit-level=critical
+      - name: Compilación de producción
+        run: npm run build

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
 import { TAREAS, ejecutarTarea, ejecutarTodas } from "@/lib/tareas";
-import { iniciarPresupuesto } from "@/lib/presupuesto";
+import { iniciarPresupuesto, limpiarPresupuesto } from "@/lib/presupuesto";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -23,18 +23,20 @@ function autorizado(req: Request): boolean {
 export async function GET(req: Request) {
   if (!autorizado(req)) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
 
-  // Se corta con margen antes del límite de la función (60 s) para terminar limpio y registrar el resultado
-  iniciarPresupuesto(50_000);
-
   const tarea = new URL(req.url).searchParams.get("tarea");
-  if (tarea) {
-    if (!Object.prototype.hasOwnProperty.call(TAREAS, tarea)) {
-      return NextResponse.json({ error: `Tarea desconocida. Disponibles: ${Object.keys(TAREAS).join(", ")}` }, { status: 400 });
-    }
-    return NextResponse.json(await ejecutarTarea(tarea));
+  if (tarea && !Object.prototype.hasOwnProperty.call(TAREAS, tarea)) {
+    return NextResponse.json({ error: `Tarea desconocida. Disponibles: ${Object.keys(TAREAS).join(", ")}` }, { status: 400 });
   }
 
-  return NextResponse.json({ resultados: await ejecutarTodas() });
+  // Se corta con margen antes del límite de la función (60 s) para terminar limpio y registrar el resultado.
+  iniciarPresupuesto(50_000);
+  try {
+    if (tarea) return NextResponse.json(await ejecutarTarea(tarea));
+    return NextResponse.json({ resultados: await ejecutarTodas() });
+  } finally {
+    // El presupuesto es estado de la instancia: si quedara vencido afectaría a otros pedidos (enParalelo).
+    limpiarPresupuesto();
+  }
 }
 
 export const POST = GET;

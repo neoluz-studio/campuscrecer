@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { USUARIO_SEGURO } from "@/lib/selects";
 import { autorizar } from "@/lib/api-auth";
 import { generarUsernameUnico, generarPasswordTemporal } from "@/lib/utils";
-import { Role } from "@prisma/client";
+import { EstadoUsuario, Role } from "@prisma/client";
 import { registrarAuditoria, ipDeHeaders } from "@/lib/audit";
 import { crearLegajoInicial } from "@/lib/servicios/documentos";
 import { enviarCredenciales } from "@/lib/servicios/credenciales";
@@ -31,6 +31,9 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const q = searchParams.get("q")?.trim();
   const estado = searchParams.get("estado");
+  if (estado && !Object.values(EstadoUsuario).includes(estado as EstadoUsuario)) {
+    return NextResponse.json({ error: "Estado inválido" }, { status: 400 });
+  }
 
   const alumnos = await prisma.alumno.findMany({
     where: {
@@ -44,7 +47,7 @@ export async function GET(req: Request) {
             ],
           }
         : {}),
-      ...(estado ? { usuario: { estado: estado as "ACTIVO" | "PAUSADO" | "BLOQUEADO" } } : {}),
+      ...(estado ? { usuario: { estado: estado as EstadoUsuario } } : {}),
     },
     include: {
       usuario: { select: USUARIO_SEGURO },

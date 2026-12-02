@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { USUARIO_SEGURO } from "@/lib/selects";
 import { autorizar } from "@/lib/api-auth";
 import { registrarAuditoria, ipDeHeaders } from "@/lib/audit";
-import { EstadoUsuario } from "@prisma/client";
+import { EstadoUsuario, Prisma } from "@prisma/client";
 
 const schemaEditar = z.object({
   nombre: z.string().min(1).optional(),
@@ -50,7 +50,8 @@ export async function PATCH(req: Request, { params: paramsPromise }: { params: P
 
   const { estado, telefono, ...datosUsuario } = parsed.data;
 
-  await prisma.$transaction(async (tx) => {
+  try {
+    await prisma.$transaction(async (tx) => {
     if (Object.keys(datosUsuario).length > 0 || estado) {
       await tx.usuario.update({
         where: { id: alumno.usuarioId },
@@ -74,7 +75,14 @@ export async function PATCH(req: Request, { params: paramsPromise }: { params: P
       },
       tx
     );
-  });
+    });
+  } catch (e) {
+    // Email ya usado por otro usuario (restricción única)
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      return NextResponse.json({ error: "Ya existe un usuario con ese email" }, { status: 409 });
+    }
+    throw e;
+  }
 
   return NextResponse.json({ ok: true });
 }

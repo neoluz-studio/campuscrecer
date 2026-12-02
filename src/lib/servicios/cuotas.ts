@@ -1,8 +1,9 @@
 import { randomUUID } from "crypto";
-import { addDays, addMonths, endOfDay, format, startOfDay, subDays } from "date-fns";
+import { addMonths, subDays } from "date-fns";
 import { EstadoPago, Prisma, TipoNotificacion } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { CONFIG } from "@/lib/config";
+import { formatoFecha, rangoDiaART } from "@/lib/fechas";
 import { enParalelo } from "@/lib/paralelo";
 import { notificar } from "./notificaciones";
 
@@ -48,7 +49,8 @@ export async function generarPlanCuotas(db: Prisma.TransactionClient, p: DatosPl
  *    así que si la corrida se corta, la siguiente continúa donde quedó (antes esos avisos se perdían).
  */
 export async function marcarVencidos(): Promise<Record<string, number>> {
-  const hoy = startOfDay(new Date());
+  // Día argentino (no UTC del servidor): una cuota de hoy no debe figurar vencida de noche.
+  const [hoy] = rangoDiaART(0);
 
   const marcados = await prisma.pago.updateMany({
     where: { estado: { in: ESTADOS_ABIERTOS }, fechaVencimiento: { lt: hoy } },
@@ -77,7 +79,7 @@ export async function marcarVencidos(): Promise<Record<string, number>> {
       asunto: "Tenés una cuota vencida",
       cuerpo:
         `Hola ${v.alumno.usuario.nombre},\n\n` +
-        `Tu pago "${v.concepto}" por ${moneda.format(Number(v.monto))} venció el ${format(v.fechaVencimiento as Date, "dd/MM/yyyy")}.\n\n` +
+        `Tu pago "${v.concepto}" por ${moneda.format(Number(v.monto))} venció el ${formatoFecha(v.fechaVencimiento as Date)}.\n\n` +
         `Acercate a administración o respondé este mail para regularizarlo.\n\n${CONFIG.nombreInstituto}`,
       dedupKey: `pago-vencido:${v.id}`,
       metadata: { pagoId: v.id },
@@ -90,8 +92,8 @@ export async function marcarVencidos(): Promise<Record<string, number>> {
 
 /** Avisa las cuotas que vencen dentro de los próximos N días (una sola vez por cuota). */
 export async function enviarRecordatoriosCuotas(): Promise<Record<string, number>> {
-  const desde = startOfDay(new Date());
-  const hasta = endOfDay(addDays(desde, CONFIG.diasAvisoVencimiento));
+  const [desde] = rangoDiaART(0);
+  const hasta = rangoDiaART(CONFIG.diasAvisoVencimiento)[1];
 
   const proximos = await prisma.pago.findMany({
     where: {
@@ -116,7 +118,7 @@ export async function enviarRecordatoriosCuotas(): Promise<Record<string, number
       asunto: "Recordatorio: tu cuota vence pronto",
       cuerpo:
         `Hola ${p.alumno.usuario.nombre},\n\n` +
-        `Te recordamos que "${p.concepto}" por ${moneda.format(Number(p.monto))} vence el ${format(p.fechaVencimiento as Date, "dd/MM/yyyy")}.\n\n` +
+        `Te recordamos que "${p.concepto}" por ${moneda.format(Number(p.monto))} vence el ${formatoFecha(p.fechaVencimiento as Date)}.\n\n` +
         `Si ya lo pagaste, ignorá este mensaje.\n\n${CONFIG.nombreInstituto}`,
       dedupKey: `cuota-recordatorio:${p.id}`,
       metadata: { pagoId: p.id },

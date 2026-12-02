@@ -51,6 +51,10 @@ export async function POST(req: Request) {
   ]);
   if (!curso) return NextResponse.json({ error: "Curso no encontrado" }, { status: 404 });
   if (!sede) return NextResponse.json({ error: "Sede no encontrada" }, { status: 404 });
+  if (d.profesorId) {
+    const profesor = await prisma.profesor.findUnique({ where: { id: d.profesorId }, select: { id: true } });
+    if (!profesor) return NextResponse.json({ error: "Profesor no encontrado" }, { status: 404 });
+  }
 
   const cursada = await prisma.cursada.create({
     data: {

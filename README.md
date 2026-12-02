@@ -7,7 +7,7 @@ avisos por mail y WhatsApp. Next.js 15 · React 19 · PostgreSQL · Prisma · Ne
 ```bash
 cp .env.example .env            # completar los valores (ver comentarios dentro)
 npm install
-npx prisma migrate dev          # crea las tablas
+npx prisma migrate dev --name init   # crea las tablas y genera la primera migración (prisma/migrations)
 npm run db:indices              # índices de búsqueda
 npm run db:seed                 # datos de ejemplo (solo desarrollo)
 npm run dev                     # http://localhost:3000

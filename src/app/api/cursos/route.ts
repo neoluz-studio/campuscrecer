@@ -41,11 +41,18 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   }
 
+  const profesorId = parsed.data.profesorId || null;
+  if (profesorId) {
+    const existe = await prisma.profesor.findUnique({ where: { id: profesorId }, select: { id: true } });
+    if (!existe) return NextResponse.json({ error: "Profesor no encontrado" }, { status: 404 });
+  }
+
   const slug = await generarSlugUnico(parsed.data.nombre);
 
   const curso = await prisma.curso.create({
     data: {
       ...parsed.data,
+      profesorId,
       imagenUrl: parsed.data.imagenUrl || null,
       slug,
     },

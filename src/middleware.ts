@@ -50,7 +50,11 @@ export default auth((req) => {
 
   const session = req.auth;
 
+  // Las API no redirigen a una página HTML (el cliente esperaría JSON): responden 401.
   if (!session?.user) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+    }
     const loginUrl = new URL("/login", req.nextUrl.origin);
     loginUrl.searchParams.set("callbackUrl", pathname);
 
@@ -64,6 +68,9 @@ export default auth((req) => {
     pathname !== "/cambiar-password" &&
     pathname !== "/api/cambiar-password"
   ) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Debés cambiar tu contraseña antes de continuar" }, { status: 403 });
+    }
     return NextResponse.redirect(
       new URL("/cambiar-password", req.nextUrl.origin)
     );

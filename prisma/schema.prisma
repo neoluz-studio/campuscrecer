@@ -218,7 +218,6 @@ model Alumno {
   documentos      DocumentoAlumno[]
   mensajesWa      MensajeWhatsapp[]
 
-  @@index([dni])
   @@index([localidad])
   @@index([telefonoWa])
   @@map("alumnos")
@@ -389,7 +388,6 @@ model Carnet {
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
 
-  @@index([codigo])
   @@index([alumnoId])
   @@index([estado, fechaVencimiento])
   @@map("carnets")
@@ -411,7 +409,6 @@ model Certificado {
   inscripcion   Inscripcion? @relation(fields: [inscripcionId], references: [id], onDelete: SetNull)
   createdAt    DateTime @default(now())
 
-  @@index([codigo])
   @@index([alumnoId])
   @@map("certificados")
 }
