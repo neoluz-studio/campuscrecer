@@ -24,7 +24,13 @@ async function main() {
   } catch {
     /* sin .env */
   }
-  const prisma = new PrismaClient();
+  const prisma = new PrismaClient({
+  datasources: {
+    db: {
+      url: process.env.DIRECT_URL,
+    },
+  },
+});
   const sentencias = dividirSentencias(readFileSync(join(__dirname, "..", "prisma", "sql", "indices-busqueda.sql"), "utf8"));
   try {
     for (const s of sentencias) {
